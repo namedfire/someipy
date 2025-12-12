@@ -26,7 +26,9 @@ def create_udp_socket(ip_address: str, port: int) -> socket.socket:
     """
     Create a datagram protocol based socket and bind the socket to an address.
 
-    The option "SO_REUSEADDR" will be set on the socket.
+    The options "SO_REUSEADDR" and "SO_REUSEPORT" (if available) will be set on the socket.
+    SO_REUSEPORT allows multiple sockets to bind to the same address and port,
+    which is required for SOME/IP services that share the same port as the SD listener.
 
     Parameters
     ----------
@@ -44,6 +46,22 @@ def create_udp_socket(ip_address: str, port: int) -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    
+    # Add SO_REUSEPORT support for port sharing (available on Linux and macOS, not Windows)
+    # This allows multiple sockets to bind to the same address and port,
+    # which is required for SOME/IP services that share the same port as the SD listener.
+    # According to SOME/IP specification, service endpoints should use the same port as SD.
+    os_type = platform.system()
+    if os_type != "Windows":
+        try:
+            # SO_REUSEPORT is available on Linux and macOS (Python 3.9+)
+            if hasattr(socket, "SO_REUSEPORT"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        except (OSError, AttributeError):
+            # If SO_REUSEPORT is not supported on this system, continue without it
+            # This might cause issues on systems that require it for port sharing
+            pass
+    
     sock.bind((ip_address, port))
     return sock
 
